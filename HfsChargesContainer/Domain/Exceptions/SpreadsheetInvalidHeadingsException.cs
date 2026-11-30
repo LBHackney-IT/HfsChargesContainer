@@ -1,7 +1,7 @@
 namespace HfsChargesContainer.Domain.Exceptions
 {
-    public class SpreadsheetInvalidHeadingsException : Exception
+    public class MissingSpreadsheetHeadingsException : Exception
     {
-        public SpreadsheetInvalidHeadingsException(string message) : base(message) { }
+        public MissingSpreadsheetHeadingsException(string message) : base(message) { }
     }
 }

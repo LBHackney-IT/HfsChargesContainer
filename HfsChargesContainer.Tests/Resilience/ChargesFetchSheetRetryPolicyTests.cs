@@ -117,7 +117,7 @@ namespace HfsChargesContainer.Tests.Resilience
         }
 
         [Fact]
-        public async Task FetchChargesSheetRetryPolicyShouldNotRetryOnSpreadsheetInvalidHeadingsException()
+        public async Task FetchChargesSheetRetryPolicyShouldNotRetryOnMissingSpreadsheetHeadingsException()
         {
             // arrange
             _mockBatchLogGateway
@@ -141,10 +141,10 @@ namespace HfsChargesContainer.Tests.Resilience
                     It.IsAny<string>(),
                     It.IsAny<string>()
                 ))
-                .ThrowsAsync(new SpreadsheetInvalidHeadingsException("Sheet 'HousingRevenue' is missing expected column headings: 'Property Ref'"));
+                .ThrowsAsync(new MissingSpreadsheetHeadingsException("Sheet 'HousingRevenue' is missing expected column headings: 'Property Ref'"));
 
             // act + assert — exception should propagate immediately without retries
-            await Assert.ThrowsAsync<SpreadsheetInvalidHeadingsException>(
+            await Assert.ThrowsAsync<MissingSpreadsheetHeadingsException>(
                 () => _ucWithTestedRetryPolicy.ExecuteAsync()
             );
 

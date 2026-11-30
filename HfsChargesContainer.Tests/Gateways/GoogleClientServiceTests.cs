@@ -68,7 +68,7 @@ namespace HfsChargesContainer.Tests.Gateways
             var serviceUnderTest = BuildGoogleClientService(values);
 
             // Act + Assert
-            var exception = await Assert.ThrowsAsync<SpreadsheetInvalidHeadingsException>(
+            var exception = await Assert.ThrowsAsync<MissingSpreadsheetHeadingsException>(
                 () => serviceUnderTest.ReadSheetToEntitiesAsync<TestSheetEntityWithRequiredHeadings>(spreadSheetId, sheetName, range)
             );
 

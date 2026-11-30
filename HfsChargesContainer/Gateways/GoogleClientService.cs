@@ -40,23 +40,20 @@ namespace HfsChargesContainer.Gateways
             LoggingHandler.LogInfo($"Writing row values to objects, {headers.Count} headers found");
 
             // Validate that every heading declared on _TEntity via [JsonProperty] is present
-            var requiredHeadings = typeof(_TEntity)
+            var missingHeadings = typeof(_TEntity)
                 .GetProperties()
                 .Select(p => p.GetCustomAttribute<JsonPropertyAttribute>())
                 .Where(attr => attr != null)
                 .Select(attr => attr.PropertyName)
+                .Where(h => !headers.Contains(h))
                 .ToList();
 
-            if (requiredHeadings.Any())
+            if (missingHeadings.Count > 0)
             {
-                var missingHeadings = requiredHeadings.Where(h => !headers.Contains(h)).ToList();
-                if (missingHeadings.Any())
-                {
-                    var message = $"Spreadsheet '{sheetName}' is missing expected column headings: " +
-                                  string.Join(", ", missingHeadings.Select(h => $"'{h}'"));
-                    LoggingHandler.LogError(message);
-                    throw new SpreadsheetInvalidHeadingsException(message);
-                }
+                var message = $"Spreadsheet '{sheetName}' is missing expected column headings: " +
+                              string.Join(", ", missingHeadings.Select(h => $"'{h}'"));
+                LoggingHandler.LogError(message);
+                throw new MissingSpreadsheetHeadingsException(message);
             }
 
             // For each row of actual data

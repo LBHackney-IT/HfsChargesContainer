@@ -84,7 +84,7 @@ namespace HfsChargesContainer
         public void ConfigureEntityReturnRetry<TOut>(IServiceCollection services) where TOut : class
         {
             var asyncRetryPolicy = Policy<TOut>
-                .Handle<Exception>(e => e is not SpreadsheetInvalidHeadingsException)
+                .Handle<Exception>(e => e is not MissingSpreadsheetHeadingsException)
                 .WaitAndRetryAsync(
                     sleepDurations: Backoff.DecorrelatedJitterBackoffV2(
                         medianFirstRetryDelay: TimeSpan.FromSeconds(5),
