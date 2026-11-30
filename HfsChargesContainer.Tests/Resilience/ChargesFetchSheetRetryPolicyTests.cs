@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using HfsChargesContainer.Domain;
+using HfsChargesContainer.Domain.Exceptions;
 using HfsChargesContainer.Gateways.Interfaces;
 using HfsChargesContainer.UseCases;
 using HfsChargesContainer.UseCases.Interfaces;
@@ -112,6 +113,48 @@ namespace HfsChargesContainer.Tests.Resilience
                     It.IsAny<string>(),
                     It.IsAny<string>()
                 ), Times.Exactly(expectedCallCount)
+            );
+        }
+
+        [Fact]
+        public async Task FetchChargesSheetRetryPolicyShouldNotRetryOnSpreadsheetInvalidHeadingsException()
+        {
+            // arrange
+            _mockBatchLogGateway
+                .Setup(bl => bl.CreateAsync(It.IsAny<string>(), It.IsAny<bool>()))
+                .ReturnsAsync(RandomGen.Create<BatchLogDomain>());
+
+            var chargesBatchYear = RandomGen.Create<ChargesBatchYearDomain>();
+            _mockChargesBatchYearsGateway
+                .Setup(cby => cby.GetPendingYear())
+                .ReturnsAsync(chargesBatchYear);
+
+            var googleFileSettings = RandomGen.CreateMany<GoogleFileSettingDomain>(quantity: 1).ToList();
+            googleFileSettings[0].FileYear = chargesBatchYear.Year;
+            _mockGoogleFileSettingGateway
+                .Setup(gfs => gfs.GetSettingsByLabel(It.IsAny<string>()))
+                .ReturnsAsync(googleFileSettings);
+
+            _mockGoogleClientService
+                .Setup(gc => gc.ReadSheetToEntitiesAsync<ChargesAuxDomain>(
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>()
+                ))
+                .ThrowsAsync(new SpreadsheetInvalidHeadingsException("Sheet 'HousingRevenue' is missing expected column headings: 'Property Ref'"));
+
+            // act + assert — exception should propagate immediately without retries
+            await Assert.ThrowsAsync<SpreadsheetInvalidHeadingsException>(
+                () => _ucWithTestedRetryPolicy.ExecuteAsync()
+            );
+
+            // ReadSheetToEntitiesAsync should have been called exactly once — no retries
+            _mockGoogleClientService.Verify(
+                gc => gc.ReadSheetToEntitiesAsync<ChargesAuxDomain>(
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>()
+                ), Times.Once
             );
         }
     }
