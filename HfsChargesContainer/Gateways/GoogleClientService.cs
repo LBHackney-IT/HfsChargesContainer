@@ -2,6 +2,7 @@ using System.Dynamic;
 using System.Reflection;
 using Google.Apis.Sheets.v4;
 using Google.Apis.Sheets.v4.Data;
+using HfsChargesContainer.Domain.Attributes;
 using HfsChargesContainer.Domain.Exceptions;
 using HfsChargesContainer.Gateways.Interfaces;
 using HfsChargesContainer.Helpers;
@@ -39,9 +40,11 @@ namespace HfsChargesContainer.Gateways
             IList<object> rowObjects = new List<object>();
             LoggingHandler.LogInfo($"Writing row values to objects, {headers.Count} headers found");
 
-            // Validate that every heading declared on _TEntity via [JsonProperty] is present
+            // Validate that every required heading declared on _TEntity via [JsonProperty] is present.
+            // Properties marked with [OptionalSpreadsheetColumn] are excluded from this check.
             var missingHeadings = typeof(_TEntity)
                 .GetProperties()
+                .Where(p => p.GetCustomAttribute<OptionalSpreadsheetColumnAttribute>() == null)
                 .Select(p => p.GetCustomAttribute<JsonPropertyAttribute>())
                 .Where(attr => attr != null)
                 .Select(attr => attr.PropertyName)
