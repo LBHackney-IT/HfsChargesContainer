@@ -1,3 +1,4 @@
+using HfsChargesContainer.Domain.Attributes;
 using Newtonsoft.Json;
 
 namespace HfsChargesContainer.Domain
@@ -96,6 +97,7 @@ namespace HfsChargesContainer.Domain
         [JsonProperty("Pest Control")]
         public decimal? DR4 { get; set; }
 
+        [OptionalSpreadsheetColumn]
         [JsonProperty("Risk Assessments")]
         public decimal? DR5 { get; set; }
 

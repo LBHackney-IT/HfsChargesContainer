@@ -8,6 +8,7 @@ using Google.Apis.Http;
 using Google.Apis.Services;
 using Google.Apis.Sheets.v4;
 using Google.Apis.Sheets.v4.Data;
+using HfsChargesContainer.Domain.Attributes;
 using HfsChargesContainer.Domain.Exceptions;
 using HfsChargesContainer.Gateways;
 using Moq;
@@ -146,6 +147,43 @@ namespace HfsChargesContainer.Tests.Gateways
 
             [JsonProperty("Prop2")]
             public int Prop2 { get; set; }
+        }
+
+        // Has one required and one optional heading
+        public class TestSheetEntityWithOptionalHeading
+        {
+            [JsonProperty("Prop1")]
+            public string Prop1 { get; set; }
+
+            [OptionalSpreadsheetColumn]
+            [JsonProperty("OptionalProp")]
+            public decimal? OptionalProp { get; set; }
+        }
+
+        [Fact]
+        public async Task ReadSheetToEntitiesAsyncShouldNotThrowWhenAnOptionalHeadingIsAbsent()
+        {
+            // Arrange - only the required heading is present; the optional one is absent
+            var spreadSheetId = "1234";
+            var sheetName = "Sheet1";
+            var range = "A1:A2";
+
+            IList<IList<object>> values = new List<IList<object>>
+            {
+                new List<object> { "Prop1" },
+                new List<object> { "Value 1" }
+            };
+
+            var serviceUnderTest = BuildGoogleClientService(values);
+
+            // Act + Assert - no exception should be thrown even though OptionalProp is absent
+            var results = await serviceUnderTest
+                .ReadSheetToEntitiesAsync<TestSheetEntityWithOptionalHeading>(spreadSheetId, sheetName, range)
+                .ConfigureAwait(false);
+
+            results.Should().HaveCount(1);
+            results[0].Prop1.Should().Be("Value 1");
+            results[0].OptionalProp.Should().BeNull();
         }
     }
 }
