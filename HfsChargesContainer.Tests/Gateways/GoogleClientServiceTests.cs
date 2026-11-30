@@ -8,6 +8,7 @@ using Google.Apis.Http;
 using Google.Apis.Services;
 using Google.Apis.Sheets.v4;
 using Google.Apis.Sheets.v4.Data;
+using HfsChargesContainer.Domain.Exceptions;
 using HfsChargesContainer.Gateways;
 using Moq;
 using Moq.Protected;
@@ -34,6 +35,73 @@ namespace HfsChargesContainer.Tests.Gateways
                 new List<object> { "Value 3", "200" }
             };
 
+            var serviceUnderTest = BuildGoogleClientService(values);
+
+            // Act
+            var results = await serviceUnderTest
+                .ReadSheetToEntitiesAsync<TestSheetEntity>(spreadSheetId, sheetName, range)
+                .ConfigureAwait(false);
+
+            // Assert
+            results.Should().NotBeNull();
+            results.Should().HaveCount(2);
+            results[0].Prop1.Should().Be("Value 1");
+            results[0].Prop2.Should().Be(100);
+            results[1].Prop1.Should().Be("Value 3");
+            results[1].Prop2.Should().Be(200);
+        }
+
+        [Fact]
+        public async Task ReadSheetToEntitiesAsyncShouldThrowWhenARequiredHeadingIsMissing()
+        {
+            // Arrange - 'Prop2' heading has been renamed, simulating the incident
+            var spreadSheetId = "1234";
+            var sheetName = "Sheet1";
+            var range = "A1:B2";
+
+            IList<IList<object>> values = new List<IList<object>>
+            {
+                new List<object> { "Prop1", "RenamedProp2" },
+                new List<object> { "Value 1", "100" }
+            };
+
+            var serviceUnderTest = BuildGoogleClientService(values);
+
+            // Act + Assert
+            var exception = await Assert.ThrowsAsync<MissingSpreadsheetHeadingsException>(
+                () => serviceUnderTest.ReadSheetToEntitiesAsync<TestSheetEntityWithRequiredHeadings>(spreadSheetId, sheetName, range)
+            );
+
+            exception.Message.Should().Contain("'Prop2'");
+            exception.Message.Should().Contain(sheetName);
+        }
+
+        [Fact]
+        public async Task ReadSheetToEntitiesAsyncShouldNotThrowWhenAllRequiredHeadingsArePresent()
+        {
+            // Arrange - both required headings are present, plus an extra column the code doesn't map
+            var spreadSheetId = "1234";
+            var sheetName = "Sheet1";
+            var range = "A1:C2";
+
+            IList<IList<object>> values = new List<IList<object>>
+            {
+                new List<object> { "Prop1", "Prop2", "ExtraColumn" },
+                new List<object> { "Value 1", "100", "ignored" }
+            };
+
+            var serviceUnderTest = BuildGoogleClientService(values);
+
+            // Act + Assert - no exception should be thrown
+            var results = await serviceUnderTest
+                .ReadSheetToEntitiesAsync<TestSheetEntityWithRequiredHeadings>(spreadSheetId, sheetName, range)
+                .ConfigureAwait(false);
+
+            results.Should().HaveCount(1);
+        }
+
+        private static GoogleClientService BuildGoogleClientService(IList<IList<object>> values)
+        {
             var jsonResponse = JsonConvert.SerializeObject(new ValueRange { Values = values });
 
             var mockHandler = new Mock<HttpMessageHandler>(MockBehavior.Strict);
@@ -60,26 +128,23 @@ namespace HfsChargesContainer.Tests.Gateways
                 ApplicationName = "Test"
             };
 
-            var sheetsService = new SheetsService(initializer);
-            var serviceUnderTest = new GoogleClientService(sheetsService);
-
-            // Act
-            var results = await serviceUnderTest
-                .ReadSheetToEntitiesAsync<TestSheetEntity>(spreadSheetId, sheetName, range)
-                .ConfigureAwait(false);
-
-            // Assert
-            results.Should().NotBeNull();
-            results.Should().HaveCount(2);
-            results[0].Prop1.Should().Be("Value 1");
-            results[0].Prop2.Should().Be(100);
-            results[1].Prop1.Should().Be("Value 3");
-            results[1].Prop2.Should().Be(200);
+            return new GoogleClientService(new SheetsService(initializer));
         }
 
+        // No [JsonProperty] attributes — heading check is skipped for this type (backwards-compatible)
         public class TestSheetEntity
         {
             public string Prop1 { get; set; }
+            public int Prop2 { get; set; }
+        }
+
+        // Has [JsonProperty] attributes — heading check is enforced for this type
+        public class TestSheetEntityWithRequiredHeadings
+        {
+            [JsonProperty("Prop1")]
+            public string Prop1 { get; set; }
+
+            [JsonProperty("Prop2")]
             public int Prop2 { get; set; }
         }
     }

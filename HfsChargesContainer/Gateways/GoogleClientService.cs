@@ -1,6 +1,8 @@
 using System.Dynamic;
+using System.Reflection;
 using Google.Apis.Sheets.v4;
 using Google.Apis.Sheets.v4.Data;
+using HfsChargesContainer.Domain.Exceptions;
 using HfsChargesContainer.Gateways.Interfaces;
 using HfsChargesContainer.Helpers;
 using Newtonsoft.Json;
@@ -36,6 +38,23 @@ namespace HfsChargesContainer.Gateways
             IList<string> headers = values.First().Select(cell => cell.ToString()).ToList();
             IList<object> rowObjects = new List<object>();
             LoggingHandler.LogInfo($"Writing row values to objects, {headers.Count} headers found");
+
+            // Validate that every heading declared on _TEntity via [JsonProperty] is present
+            var missingHeadings = typeof(_TEntity)
+                .GetProperties()
+                .Select(p => p.GetCustomAttribute<JsonPropertyAttribute>())
+                .Where(attr => attr != null)
+                .Select(attr => attr.PropertyName)
+                .Where(h => !headers.Contains(h))
+                .ToList();
+
+            if (missingHeadings.Count > 0)
+            {
+                var message = $"Spreadsheet '{sheetName}' is missing expected column headings: " +
+                              string.Join(", ", missingHeadings.Select(h => $"'{h}'"));
+                LoggingHandler.LogError(message);
+                throw new MissingSpreadsheetHeadingsException(message);
+            }
 
             // For each row of actual data
             foreach (var row in values.Skip(1))
