@@ -1,6 +1,9 @@
 using System.Dynamic;
+using System.Reflection;
 using Google.Apis.Sheets.v4;
 using Google.Apis.Sheets.v4.Data;
+using HfsChargesContainer.Domain.Attributes;
+using HfsChargesContainer.Domain.Exceptions;
 using HfsChargesContainer.Gateways.Interfaces;
 using HfsChargesContainer.Helpers;
 using Newtonsoft.Json;
@@ -30,12 +33,31 @@ namespace HfsChargesContainer.Gateways
                 LoggingHandler.LogInfo($"No data found. Spreadsheet id: {spreadSheetId}, sheet name: {sheetName}, sheet range: {sheetRange}");
                 return null;
             }
-            LoggingHandler.LogInfo($"Rows {values.Count} found");
+            LoggingHandler.LogInfo($"['{sheetName}'] Rows {values.Count} found");
 
             // Get the headers
             IList<string> headers = values.First().Select(cell => cell.ToString()).ToList();
             IList<object> rowObjects = new List<object>();
-            LoggingHandler.LogInfo($"Writing row values to objects, {headers.Count} headers found");
+            LoggingHandler.LogInfo($"['{sheetName}'] Writing row values to objects, {headers.Count} headers found");
+
+            // Validate that every required heading declared on _TEntity via [JsonProperty] is present.
+            // Properties marked with [OptionalSpreadsheetColumn] are excluded from this check.
+            var missingHeadings = typeof(_TEntity)
+                .GetProperties()
+                .Where(p => p.GetCustomAttribute<OptionalSpreadsheetColumnAttribute>() == null)
+                .Select(p => p.GetCustomAttribute<JsonPropertyAttribute>())
+                .Where(attr => attr != null)
+                .Select(attr => attr.PropertyName)
+                .Where(h => !headers.Contains(h))
+                .ToList();
+
+            if (missingHeadings.Count > 0)
+            {
+                var message = $"Spreadsheet '{sheetName}' is missing expected column headings: " +
+                              string.Join(", ", missingHeadings.Select(h => $"'{h}'"));
+                LoggingHandler.LogError(message);
+                throw new MissingSpreadsheetHeadingsException(message);
+            }
 
             // For each row of actual data
             foreach (var row in values.Skip(1))
@@ -69,7 +91,7 @@ namespace HfsChargesContainer.Gateways
 
             try
             {
-                LoggingHandler.LogInfo($"Writing values to objects and serializing");
+                LoggingHandler.LogInfo($"['{sheetName}'] Writing values to objects and serializing");
                 var entities = new List<_TEntity>();
                 bool hasErrors = false;
 
@@ -88,20 +110,20 @@ namespace HfsChargesContainer.Gateways
                     {
                         hasErrors = true;
                         int spreadsheetRowNumber = i + 2; // exclude header
-                        LoggingHandler.LogWarning($"Skip row: Failure parsing row {spreadsheetRowNumber}. Message: {exc.Message}");
+                        LoggingHandler.LogWarning($"['{sheetName}'] Skip row: Failure parsing row {spreadsheetRowNumber}. Message: {exc.Message}");
                     }
                 }
 
                 if (hasErrors)
                 {
-                    LoggingHandler.LogError("ALARM: Spreadsheet row parsing failed. Some rows were skipped.");
+                    LoggingHandler.LogError($"['{sheetName}'] ALARM: Spreadsheet row parsing failed. Some rows were skipped.");
                 }
 
                 return entities;
             }
             catch (Exception exc)
             {
-                LoggingHandler.LogInfo($"Failure writing values to objects and serializing");
+                LoggingHandler.LogInfo($"['{sheetName}'] Failure writing values to objects and serializing");
                 LoggingHandler.LogInfo(exc.ToString());
 
                 throw;
