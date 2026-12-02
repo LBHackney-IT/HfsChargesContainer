@@ -8,4 +8,4 @@ COPY . .
 
 RUN dotnet build ./HfsChargesContainer.Tests/HfsChargesContainer.Tests.csproj
 
-CMD dotnet test ./HfsChargesContainer.Tests/HfsChargesContainer.Tests.csproj --no-build --logger "console;verbosity=normal"
+CMD dotnet test
