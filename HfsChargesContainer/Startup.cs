@@ -12,7 +12,6 @@ using HfsChargesContainer.UseCases;
 using HfsChargesContainer.UseCases.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using HfsChargesContainer.Domain.Exceptions;
 using Polly;
 using Polly.Contrib.WaitAndRetry;
 using Polly.Retry;
@@ -84,7 +83,7 @@ namespace HfsChargesContainer
         public void ConfigureEntityReturnRetry<TOut>(IServiceCollection services) where TOut : class
         {
             var asyncRetryPolicy = Policy<TOut>
-                .Handle<Exception>(e => e is not MissingSpreadsheetHeadingsException)
+                .Handle<Exception>()
                 .WaitAndRetryAsync(
                     sleepDurations: Backoff.DecorrelatedJitterBackoffV2(
                         medianFirstRetryDelay: TimeSpan.FromSeconds(5),

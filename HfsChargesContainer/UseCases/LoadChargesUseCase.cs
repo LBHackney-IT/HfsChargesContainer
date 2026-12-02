@@ -109,16 +109,16 @@ namespace HfsChargesContainer.UseCases
         {
             try
             {
-                LoggingHandler.LogInfo($"['{rentGroup}'] Clear aux table");
+                LoggingHandler.LogInfo($"Clear aux table");
                 await _chargesGateway.ClearChargesAuxiliary().ConfigureAwait(false);
 
-                LoggingHandler.LogInfo($"['{rentGroup}'] Starting bulk insert");
+                LoggingHandler.LogInfo($"Starting bulk insert");
                 await _chargesGateway.CreateBulkAsync(chargesAux, rentGroup, year).ConfigureAwait(false);
 
-                LoggingHandler.LogInfo($"['{rentGroup}'] Starting merge charges");
+                LoggingHandler.LogInfo($"Starting merge charges");
                 await _chargesGateway.LoadCharges().ConfigureAwait(false);
 
-                LoggingHandler.LogInfo($"['{rentGroup}'] File success");
+                LoggingHandler.LogInfo("File success");
             }
             catch (Exception exc)
             {
