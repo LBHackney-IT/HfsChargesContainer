@@ -1,6 +1,12 @@
 using System.Dynamic;
+using System.Globalization;
+using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
 using Google.Apis.Sheets.v4;
 using Google.Apis.Sheets.v4.Data;
+using HfsChargesContainer.Domain.Attributes;
+using HfsChargesContainer.Domain.Exceptions;
 using HfsChargesContainer.Gateways.Interfaces;
 using HfsChargesContainer.Helpers;
 using Newtonsoft.Json;
@@ -14,6 +20,27 @@ namespace HfsChargesContainer.Gateways
         public GoogleClientService(SheetsService sheetService)
         {
             _sheetsService = sheetService;
+        }
+
+        /// <summary>
+        /// Makes a heading comparable: removes zero-width characters, turns non-breaking spaces,
+        /// tabs and line breaks into normal spaces, collapses repeated spaces and trims the ends.
+        /// </summary>
+        private static string NormaliseHeading(string heading)
+        {
+            if (string.IsNullOrEmpty(heading))
+                return string.Empty;
+
+            var sb = new StringBuilder(heading.Length);
+            foreach (char c in heading)
+            {
+                if (char.GetUnicodeCategory(c) == UnicodeCategory.Format)
+                    continue; // zero-width space/joiner, byte order mark, etc.
+
+                sb.Append(char.IsWhiteSpace(c) ? ' ' : c);
+            }
+
+            return Regex.Replace(sb.ToString(), " {2,}", " ").Trim();
         }
 
         public async Task<IList<_TEntity>> ReadSheetToEntitiesAsync<_TEntity>(string spreadSheetId, string sheetName,
@@ -30,12 +57,53 @@ namespace HfsChargesContainer.Gateways
                 LoggingHandler.LogInfo($"No data found. Spreadsheet id: {spreadSheetId}, sheet name: {sheetName}, sheet range: {sheetRange}");
                 return null;
             }
-            LoggingHandler.LogInfo($"Rows {values.Count} found");
+            LoggingHandler.LogInfo($"['{sheetName}'] Rows {values.Count} found");
 
-            // Get the headers
-            IList<string> headers = values.First().Select(cell => cell.ToString()).ToList();
+            // Get the headers (normalised so invisible characters and spacing don't hide a heading)
+            IList<string> headers = values.First().Select(cell => NormaliseHeading(cell?.ToString())).ToList();
             IList<object> rowObjects = new List<object>();
-            LoggingHandler.LogInfo($"Writing row values to objects, {headers.Count} headers found");
+            LoggingHandler.LogInfo($"['{sheetName}'] Writing row values to objects, {headers.Count} headers found");
+
+            // Heading checks, driven by the attributes on _TEntity:
+            // - [RequiredSpreadsheetColumn] headings missing: halt the run.
+            // - Any other heading missing: warn and email, then load the tab without that column.
+            var expectedColumns = typeof(_TEntity)
+                .GetProperties()
+                .Select(p => (
+                    Name: p.GetCustomAttribute<JsonPropertyAttribute>()?.PropertyName,
+                    Required: p.GetCustomAttribute<RequiredSpreadsheetColumnAttribute>() != null))
+                .Where(c => !string.IsNullOrEmpty(c.Name))
+                .Select(c => (Name: NormaliseHeading(c.Name), c.Required))
+                .ToList();
+
+            var headerSet = new HashSet<string>(headers, StringComparer.OrdinalIgnoreCase);
+
+            var missingRequired = expectedColumns
+                .Where(c => c.Required && !headerSet.Contains(c.Name))
+                .Select(c => c.Name)
+                .ToList();
+
+            if (missingRequired.Count > 0)
+            {
+                var message = $"Spreadsheet '{sheetName}' is missing required column headings: " +
+                              string.Join(", ", missingRequired.Select(h => $"'{h}'"));
+                LoggingHandler.LogError(message);
+                throw new MissingSpreadsheetHeadingsException(message);
+            }
+
+            var missingOptional = expectedColumns
+                .Where(c => !c.Required && !headerSet.Contains(c.Name))
+                .Select(c => c.Name)
+                .ToList();
+
+            if (missingOptional.Count > 0)
+            {
+                var message = $"['{sheetName}'] Columns not found, loading the tab without them: " +
+                              string.Join(", ", missingOptional.Select(h => $"'{h}'"));
+                LoggingHandler.LogWarning(message);
+                await EmailAlertsHandler.TrySendWarningAlert(
+                    $"[Warning] Charges Ingest: missing columns in '{sheetName}'", message).ConfigureAwait(false);
+            }
 
             // For each row of actual data
             foreach (var row in values.Skip(1))
@@ -69,7 +137,7 @@ namespace HfsChargesContainer.Gateways
 
             try
             {
-                LoggingHandler.LogInfo($"Writing values to objects and serializing");
+                LoggingHandler.LogInfo($"['{sheetName}'] Writing values to objects and serializing");
                 var entities = new List<_TEntity>();
                 bool hasErrors = false;
 
@@ -88,20 +156,20 @@ namespace HfsChargesContainer.Gateways
                     {
                         hasErrors = true;
                         int spreadsheetRowNumber = i + 2; // exclude header
-                        LoggingHandler.LogWarning($"Skip row: Failure parsing row {spreadsheetRowNumber}. Message: {exc.Message}");
+                        LoggingHandler.LogWarning($"['{sheetName}'] Skip row: Failure parsing row {spreadsheetRowNumber}. Message: {exc.Message}");
                     }
                 }
 
                 if (hasErrors)
                 {
-                    LoggingHandler.LogError("ALARM: Spreadsheet row parsing failed. Some rows were skipped.");
+                    LoggingHandler.LogError($"['{sheetName}'] ALARM: Spreadsheet row parsing failed. Some rows were skipped.");
                 }
 
                 return entities;
             }
             catch (Exception exc)
             {
-                LoggingHandler.LogInfo($"Failure writing values to objects and serializing");
+                LoggingHandler.LogInfo($"['{sheetName}'] Failure writing values to objects and serializing");
                 LoggingHandler.LogInfo(exc.ToString());
 
                 throw;
