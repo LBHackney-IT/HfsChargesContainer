@@ -7,6 +7,7 @@ namespace HfsChargesContainer.Domain
     {
         public long Id { get; set; }
 
+        [RequiredSpreadsheetColumn]
         [JsonProperty("Property Ref")]
         public string PropertyRef { get; set; }
 
@@ -97,7 +98,6 @@ namespace HfsChargesContainer.Domain
         [JsonProperty("Pest Control")]
         public decimal? DR4 { get; set; }
 
-        [OptionalSpreadsheetColumn]
         [JsonProperty("Risk Assessments")]
         public decimal? DR5 { get; set; }
 

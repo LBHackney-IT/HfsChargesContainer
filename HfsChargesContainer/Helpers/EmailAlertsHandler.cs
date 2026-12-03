@@ -41,6 +41,41 @@ namespace HfsChargesContainer.Helpers
             }
         }
 
+        /// <summary>
+        /// Sends a non-failure warning email. Never throws, so a failed warning cannot stop the run.
+        /// Skipped in the 'local' environment, matching Program.cs.
+        /// </summary>
+        public static async Task TrySendWarningAlert(string subject, string message)
+        {
+            try
+            {
+                string? environment = Environment.GetEnvironmentVariable("ENVIRONMENT");
+
+                if (environment == "local")
+                    return;
+
+                if (_topicArn is null)
+                {
+                    LoggingHandler.LogWarning("SNS_TOPIC_ARN is not set. Warning email not sent.");
+                    return;
+                }
+
+                var fullSubject = $"{subject} [environment: {environment}]";
+
+                await _asnsClient.PublishAsync(new PublishRequest
+                {
+                    TopicArn = _topicArn,
+                    Message = message,
+                    // SNS limits subjects to 100 characters
+                    Subject = fullSubject.Length > 100 ? fullSubject[..100] : fullSubject
+                }).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                LoggingHandler.LogError($"Failed to send a warning email alert: {ex}");
+            }
+        }
+
         public static async Task SendEmailAlert(Exception ex, string? environment = "unset")
         {
             if (_topicArn is null)

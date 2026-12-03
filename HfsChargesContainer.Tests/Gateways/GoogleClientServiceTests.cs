@@ -139,31 +139,33 @@ namespace HfsChargesContainer.Tests.Gateways
             public int Prop2 { get; set; }
         }
 
-        // Has [JsonProperty] attributes — heading check is enforced for this type
+        // Both headings are [RequiredSpreadsheetColumn] — a missing one halts the run
         public class TestSheetEntityWithRequiredHeadings
         {
+            [RequiredSpreadsheetColumn]
             [JsonProperty("Prop1")]
             public string Prop1 { get; set; }
 
+            [RequiredSpreadsheetColumn]
             [JsonProperty("Prop2")]
             public int Prop2 { get; set; }
         }
 
-        // Has one required and one optional heading
+        // One required heading and one standard heading — a missing standard heading only warns
         public class TestSheetEntityWithOptionalHeading
         {
+            [RequiredSpreadsheetColumn]
             [JsonProperty("Prop1")]
             public string Prop1 { get; set; }
 
-            [OptionalSpreadsheetColumn]
             [JsonProperty("OptionalProp")]
             public decimal? OptionalProp { get; set; }
         }
 
         [Fact]
-        public async Task ReadSheetToEntitiesAsyncShouldNotThrowWhenAnOptionalHeadingIsAbsent()
+        public async Task ReadSheetToEntitiesAsyncShouldLoadWithoutANonRequiredHeadingThatIsAbsent()
         {
-            // Arrange - only the required heading is present; the optional one is absent
+            // Arrange - only the required heading is present; the other is absent
             var spreadSheetId = "1234";
             var sheetName = "Sheet1";
             var range = "A1:A2";
@@ -184,6 +186,52 @@ namespace HfsChargesContainer.Tests.Gateways
             results.Should().HaveCount(1);
             results[0].Prop1.Should().Be("Value 1");
             results[0].OptionalProp.Should().BeNull();
+        }
+
+        [Fact]
+        public async Task ReadSheetToEntitiesAsyncShouldMatchHeadingsWithInvisibleCharactersAndSpacing()
+        {
+            // Arrange - trailing space, zero-width space, non-breaking space and a double space in the headings
+            IList<IList<object>> values = new List<IList<object>>
+            {
+                new List<object> { "Prop1 ", "Prop\u200B2\u00A0" },
+                new List<object> { "Value 1", "100" }
+            };
+
+            var serviceUnderTest = BuildGoogleClientService(values);
+
+            // Act
+            var results = await serviceUnderTest
+                .ReadSheetToEntitiesAsync<TestSheetEntityWithRequiredHeadings>("1234", "Sheet1", "A:B")
+                .ConfigureAwait(false);
+
+            // Assert - both required headings are matched, so no exception and the values map
+            results.Should().HaveCount(1);
+            results[0].Prop1.Should().Be("Value 1");
+            results[0].Prop2.Should().Be(100);
+        }
+
+        [Fact]
+        public async Task ReadSheetToEntitiesAsyncShouldMatchHeadingsIgnoringCase()
+        {
+            // Arrange - headings differ from the expected names only by case
+            IList<IList<object>> values = new List<IList<object>>
+            {
+                new List<object> { "PROP1", "prop2" },
+                new List<object> { "Value 1", "100" }
+            };
+
+            var serviceUnderTest = BuildGoogleClientService(values);
+
+            // Act
+            var results = await serviceUnderTest
+                .ReadSheetToEntitiesAsync<TestSheetEntityWithRequiredHeadings>("1234", "Sheet1", "A:B")
+                .ConfigureAwait(false);
+
+            // Assert
+            results.Should().HaveCount(1);
+            results[0].Prop1.Should().Be("Value 1");
+            results[0].Prop2.Should().Be(100);
         }
     }
 }
