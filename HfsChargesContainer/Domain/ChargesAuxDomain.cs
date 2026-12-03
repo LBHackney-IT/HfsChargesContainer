@@ -1,3 +1,4 @@
+using HfsChargesContainer.Domain.Attributes;
 using Newtonsoft.Json;
 
 namespace HfsChargesContainer.Domain
