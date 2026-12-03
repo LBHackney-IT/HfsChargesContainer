@@ -5,8 +5,6 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Google.Apis.Sheets.v4;
 using Google.Apis.Sheets.v4.Data;
-using HfsChargesContainer.Domain.Attributes;
-using HfsChargesContainer.Domain.Exceptions;
 using HfsChargesContainer.Gateways.Interfaces;
 using HfsChargesContainer.Helpers;
 using Newtonsoft.Json;
@@ -57,7 +55,7 @@ namespace HfsChargesContainer.Gateways
                 LoggingHandler.LogInfo($"No data found. Spreadsheet id: {spreadSheetId}, sheet name: {sheetName}, sheet range: {sheetRange}");
                 return null;
             }
-            LoggingHandler.LogInfo($"['{sheetName}'] Rows {values.Count} found");
+            LoggingHandler.LogInfo($"Rows {values.Count} found");
 
             // Get the headers (normalised so invisible characters and spacing don't hide a heading)
             IList<string> headers = values.First().Select(cell => NormaliseHeading(cell?.ToString())).ToList();
@@ -137,7 +135,7 @@ namespace HfsChargesContainer.Gateways
 
             try
             {
-                LoggingHandler.LogInfo($"['{sheetName}'] Writing values to objects and serializing");
+                LoggingHandler.LogInfo($"Writing values to objects and serializing");
                 var entities = new List<_TEntity>();
                 bool hasErrors = false;
 
@@ -156,20 +154,20 @@ namespace HfsChargesContainer.Gateways
                     {
                         hasErrors = true;
                         int spreadsheetRowNumber = i + 2; // exclude header
-                        LoggingHandler.LogWarning($"['{sheetName}'] Skip row: Failure parsing row {spreadsheetRowNumber}. Message: {exc.Message}");
+                        LoggingHandler.LogWarning($"Skip row: Failure parsing row {spreadsheetRowNumber}. Message: {exc.Message}");
                     }
                 }
 
                 if (hasErrors)
                 {
-                    LoggingHandler.LogError($"['{sheetName}'] ALARM: Spreadsheet row parsing failed. Some rows were skipped.");
+                    LoggingHandler.LogError("ALARM: Spreadsheet row parsing failed. Some rows were skipped.");
                 }
 
                 return entities;
             }
             catch (Exception exc)
             {
-                LoggingHandler.LogInfo($"['{sheetName}'] Failure writing values to objects and serializing");
+                LoggingHandler.LogInfo($"Failure writing values to objects and serializing");
                 LoggingHandler.LogInfo(exc.ToString());
 
                 throw;
