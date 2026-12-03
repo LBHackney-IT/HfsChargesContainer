@@ -132,14 +132,14 @@ namespace HfsChargesContainer.Tests.Gateways
             return new GoogleClientService(new SheetsService(initializer));
         }
 
-        // No [JsonProperty] attributes — heading check is skipped for this type (backwards-compatible)
+        // No [JsonProperty] attributes, heading check is skipped for this type
         public class TestSheetEntity
         {
             public string Prop1 { get; set; }
             public int Prop2 { get; set; }
         }
 
-        // Both headings are [RequiredSpreadsheetColumn] — a missing one halts the run
+        // Both headings are [RequiredSpreadsheetColumn] : a missing one should halt the run
         public class TestSheetEntityWithRequiredHeadings
         {
             [RequiredSpreadsheetColumn]
@@ -151,7 +151,7 @@ namespace HfsChargesContainer.Tests.Gateways
             public int Prop2 { get; set; }
         }
 
-        // One required heading and one standard heading — a missing standard heading only warns
+        // One required heading and one standard heading: a missing standard heading throws a warning and loads the sheet without it
         public class TestSheetEntityWithOptionalHeading
         {
             [RequiredSpreadsheetColumn]

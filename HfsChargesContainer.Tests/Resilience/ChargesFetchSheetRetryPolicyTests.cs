@@ -143,12 +143,12 @@ namespace HfsChargesContainer.Tests.Resilience
                 ))
                 .ThrowsAsync(new MissingSpreadsheetHeadingsException("Sheet 'HousingRevenue' is missing expected column headings: 'Property Ref'"));
 
-            // act + assert — exception should propagate immediately without retries
+            // act + assert:exception should propagate immediately without retries
             await Assert.ThrowsAsync<MissingSpreadsheetHeadingsException>(
                 () => _ucWithTestedRetryPolicy.ExecuteAsync()
             );
 
-            // ReadSheetToEntitiesAsync should have been called exactly once — no retries
+            // ReadSheetToEntitiesAsync should have been called once 
             _mockGoogleClientService.Verify(
                 gc => gc.ReadSheetToEntitiesAsync<ChargesAuxDomain>(
                     It.IsAny<string>(),
