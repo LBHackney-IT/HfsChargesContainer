@@ -1,3 +1,4 @@
+using HfsChargesContainer.Domain.Attributes;
 using Newtonsoft.Json;
 
 namespace HfsChargesContainer.Domain
@@ -6,6 +7,7 @@ namespace HfsChargesContainer.Domain
     {
         public long Id { get; set; }
 
+        [RequiredSpreadsheetColumn]
         [JsonProperty("Property Ref")]
         public string PropertyRef { get; set; }
 
